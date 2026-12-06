@@ -1,8 +1,8 @@
-"""Central de controle (parte 1).
-
+"""Central de controle (parte 2: o inimigo agora é outro).
+ 
 faz: registro do carro, pedido de corrida, alocamentto do carro (carro livre mais proximo),
 rotas, notifica os(as) morféticos(as), historico de posição e velocidade.
-
+ 
 Lock (mesmo do car.py / person.py)
 """
 import logging
@@ -11,20 +11,20 @@ import threading
 from collections import deque
 from dataclasses import dataclass
 from typing import Optional
-
+ 
 from traffic.comm import CENTRAL
-from traffic.Routing import plan_route
-
+from traffic.Routing import Router
+ 
 log = logging.getLogger(__name__)
-
-
+ 
+ 
 @dataclass
 class Ride:
     person_id: object
     pickup: tuple
     destination: tuple
-
-
+ 
+ 
 @dataclass
 class CarInfo:
     position: Optional[tuple] = None      # desonhecido ate o primeiro relatorio
@@ -32,40 +32,41 @@ class CarInfo:
     preferred_speed: Optional[float] = None
     ride: Optional[Ride] = None           # None = livre
     usable: bool = True
-
+ 
     @property
     def free(self):
         return self.ride is None and self.usable and self.position is not None
-
-
+ 
+ 
 class Central:
     def __init__(self, comm, city, settings):
         self.comm = comm
         self.city = city
         self.settings = settings
+        self.router = Router(city)
         self._lock = threading.Lock()
         self._cars = {}                   # car_id -> CarInfo
         self._pending = deque()           # esperando por um carro livre
         self._next_car_id = 1             # ids não são reutilizados -> sempre unico
         self.time = 0.0
         self.history = []                 # (time, car_id, (x, y), speed)
-
+ 
     # ------------------------------------------------------------------
     def register(self):
         
         self.comm.register(CENTRAL, self)
-
+ 
     def update(self, dt):
         
         with self._lock:
             self.time += dt
-
+ 
     def cars_snapshot(self):
         with self._lock:
             return {cid: {"position": i.position, "speed": i.speed,
                           "busy": i.ride is not None}
                     for cid, i in self._cars.items()}
-
+ 
     
     # Handlers: mensagens vindo de carros e dos(as) morféticos(as)
     
@@ -77,7 +78,7 @@ class Central:
                 preferred_speed=getattr(car, "preferred_speed", None))
         log.info("car %s registered", car_id)
         return car_id
-
+ 
     def on_car_report(self, car_id, position, speed):
         msgs = []
         with self._lock:
@@ -87,7 +88,7 @@ class Central:
             self._record(info, car_id, position, speed)
             self._assign_pending(msgs)    # um novo carro pode estar disponivel
         self._flush(msgs)
-
+ 
     def on_ride_request(self, person_id, position, destination):
         pickup = (float(position[0]), float(position[1]))
         dest = (float(destination[0]), float(destination[1]))
@@ -97,7 +98,7 @@ class Central:
         if math.dist(pickup, dest) < 1e-9:
             log.warning("pedido de %s rejeitado:: destino é igual ao ponto de partida", person_id)
             return
-
+ 
         msgs = []
         with self._lock:
             busy = (any(r.person_id == person_id for r in self._pending)
@@ -109,7 +110,7 @@ class Central:
             self._pending.append(Ride(person_id, pickup, dest))
             self._assign_pending(msgs)
         self._flush(msgs)
-
+ 
     def on_car_arrived_pickup(self, car_id, position, speed):
         msgs = []
         with self._lock:
@@ -118,13 +119,13 @@ class Central:
                 return
             self._record(info, car_id, position, speed)
             ride = info.ride
-            route = plan_route(self.city, info.position, ride.destination)
+            route = self.router.plan(info.position, ride.destination)
             msgs.append((self.comm.central_car_arrived, ride.person_id, car_id))
             msgs.append((self.comm.central_route, car_id, route))
             msgs.append((self.comm.central_set_speed, car_id, self._cruise(info)))
         log.info("car %s picked up %s", car_id, ride.person_id)
         self._flush(msgs)
-
+ 
     def on_car_arrived_destination(self, car_id, position, speed):
         msgs = []
         with self._lock:
@@ -132,12 +133,12 @@ class Central:
             if info is None or info.ride is None:
                 return
             self._record(info, car_id, position, speed)
-            ride, info.ride = info.ride, None          # car is free (and parked) again
+            ride, info.ride = info.ride, None          # carro livre novamente
             msgs.append((self.comm.central_trip_finished, ride.person_id, car_id))
             self._assign_pending(msgs)
         log.info("car %s delivered %s", car_id, ride.person_id)
         self._flush(msgs)
-
+ 
     # Interno
     
     def _record(self, info, car_id, position, speed):
@@ -145,11 +146,11 @@ class Central:
         info.position = (float(position[0]), float(position[1]))
         info.speed = float(speed)
         self.history.append((self.time, car_id, info.position, info.speed))
-
+ 
     def _cruise(self, info):
         cfg = {"speed": info.preferred_speed} if info.preferred_speed is not None else None
         return self.settings.cruise_speed(cfg)
-
+ 
     def _assign_pending(self, msgs):
         """coloca as viagens em espera para o carro livre mais proximo, chama com o lock ativo."""
         while self._pending:
@@ -160,7 +161,7 @@ class Central:
             for _, cid in candidates:
                 info = self._cars[cid]
                 try:
-                    route = plan_route(self.city, info.position, ride.pickup)
+                    route = self.router.plan(info.position, ride.pickup)
                 except ValueError as err:
                     log.warning("car %s ignored: %s", cid, err)
                     info.usable = False
@@ -169,7 +170,7 @@ class Central:
                 break
             if chosen is None:
                 break                                   # ninguem ta livre: continua esperando otario
-
+ 
             self._pending.popleft()
             cid, info, route = chosen
             info.ride = ride
@@ -180,7 +181,7 @@ class Central:
                 (self.comm.central_route, cid, route),
                 (self.comm.central_set_speed, cid, self._cruise(info)),
             ]
-
+ 
     @staticmethod
     def _flush(msgs):
         for fn, *args in msgs:
