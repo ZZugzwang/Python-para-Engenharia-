@@ -1,18 +1,13 @@
 {
-    "comm": "function",
-    "mqtt": {
-        "host": "localhost",
-        "port": 1883,
-        "base_topic": "traffic"
-    },
-    "dt": 0.1,
-    "max_speed": 20.0,
-    "default_speed": 10.0,
-    "cars": [
-        {"position": [10, 203]},
-        {"position": [50, 203], "speed": 8.0}
-            ],
-    "lane_width": 3.0,
+  "comm": "function",
+  "mqtt": {
+    "host": "localhost",
+    "port": 1883,
+    "base_topic": "traffic"
+  },
+  "dt": 0.1,
+  "max_speed": 15.0,
+  "lane_width": 3.0,
   "city": {
     "width": 1000.0,
     "height": 1000.0
@@ -61,6 +56,21 @@
       ]
     }
   ],
+  "cars": [
+    {
+      "position": [
+        10,
+        201.5
+      ]
+    },
+    {
+      "position": [
+        50,
+        201.5
+      ],
+      "speed": 8.0
+    }
+  ],
   "people": [
     {
       "position": [
@@ -72,5 +82,6 @@
         610
       ]
     }
-  ]
+  ],
+  "default_speed": 10.0
 }
