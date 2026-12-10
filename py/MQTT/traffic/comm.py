@@ -1,24 +1,27 @@
-""" Comunicação safada. as partes tem que se comunicar com a central se não da B.O
-"""
+"""Camada de comunicação abstrata e implementação via chamada de função."""
 from abc import ABC, abstractmethod
 
 CENTRAL, CAR, PERSON = "central", "car", "person"
 
 
 class Communication(ABC):
-    # ---- Cadastro ----
+    # ---- Cadastro e Descadastro na camada de comunicação ----
     @abstractmethod
     def register(self, kind: str, entity, ident=None):
-        """Tem que se registrar pra funcionar né."""
+        """Cadastra uma entidade (central, carro ou pessoa) na comunicação."""
 
     @abstractmethod
     def unregister(self, kind: str, ident):
-        ...
+        """Remove uma entidade da comunicação."""
 
     # ---- carro -> central ----
     @abstractmethod
     def car_register(self, car):
-        """Carro pede um id unico e a central manda (obvio)."""
+        """Carro solicita registro e recebe um ID único da central."""
+
+    @abstractmethod
+    def car_unregister(self, car_id):
+        """Carro informa à central que está sendo descadastrado."""
 
     @abstractmethod
     def car_report(self, car_id, position, speed):
@@ -36,6 +39,10 @@ class Communication(ABC):
     @abstractmethod
     def person_request_ride(self, person_id, position, destination):
         ...
+
+    @abstractmethod
+    def person_unregister(self, person_id):
+        """Pessoa informa à central que está sendo descadastrada."""
 
     # ---- central -> carro ----
     @abstractmethod
@@ -65,11 +72,10 @@ class Communication(ABC):
 
 
 class FunctionCallCommunication(Communication):
-    """usa o handler pra entregar as mensagens ."""
+    """Implementação da comunicação via chamada direta de função."""
 
     def __init__(self):
-        self._endpoints = {}        # (tipo, id) -> entity
-        self._next_car_id = 0
+        self._endpoints = {}  # (tipo, id) -> entity
 
     def register(self, kind, entity, ident=None):
         self._endpoints[(kind, ident)] = entity
@@ -78,43 +84,76 @@ class FunctionCallCommunication(Communication):
         self._endpoints.pop((kind, ident), None)
 
     def _central(self):
-        return self._endpoints[(CENTRAL, None)]
+        return self._endpoints.get((CENTRAL, None))
 
-    # car -> central
+    # ---- carro -> central ----
     def car_register(self, car):
-        car_id = self._central().on_car_register(car)   # central garante a unicidade da resenha
+        central = self._central()
+        car_id = central.on_car_register(car)
         self._endpoints[(CAR, car_id)] = car
         return car_id
 
+    def car_unregister(self, car_id):
+        self.unregister(CAR, car_id)
+        central = self._central()
+        if central is not None:
+            central.on_car_unregister(car_id)
+
     def car_report(self, car_id, position, speed):
-        self._central().on_car_report(car_id, position, speed)
+        central = self._central()
+        if central is not None:
+            central.on_car_report(car_id, position, speed)
 
     def car_arrived_pickup(self, car_id, position, speed):
-        self._central().on_car_arrived_pickup(car_id, position, speed)
+        central = self._central()
+        if central is not None:
+            central.on_car_arrived_pickup(car_id, position, speed)
 
     def car_arrived_destination(self, car_id, position, speed):
-        self._central().on_car_arrived_destination(car_id, position, speed)
+        central = self._central()
+        if central is not None:
+            central.on_car_arrived_destination(car_id, position, speed)
 
-    # person -> central
+    # ---- pessoa -> central ----
     def person_request_ride(self, person_id, position, destination):
-        self._central().on_ride_request(person_id, position, destination)
+        central = self._central()
+        if central is not None:
+            central.on_ride_request(person_id, position, destination)
 
-    # central -> car
+    def person_unregister(self, person_id):
+        self.unregister(PERSON, person_id)
+        central = self._central()
+        if central is not None:
+            central.on_person_unregister(person_id)
+
+    # ---- central -> carro ----
     def central_go_to(self, car_id, position):
-        self._endpoints[(CAR, car_id)].on_go_to(position)
+        car = self._endpoints.get((CAR, car_id))
+        if car is not None:
+            car.on_go_to(position)
 
     def central_route(self, car_id, waypoints):
-        self._endpoints[(CAR, car_id)].on_route(waypoints)
+        car = self._endpoints.get((CAR, car_id))
+        if car is not None:
+            car.on_route(waypoints)
 
     def central_set_speed(self, car_id, speed):
-        self._endpoints[(CAR, car_id)].on_set_speed(speed)
+        car = self._endpoints.get((CAR, car_id))
+        if car is not None:
+            car.on_set_speed(speed)
 
-    # central -> person
+    # ---- central -> pessoa ----
     def central_car_assigned(self, person_id, car_id):
-        self._endpoints[(PERSON, person_id)].on_car_assigned(car_id)
+        person = self._endpoints.get((PERSON, person_id))
+        if person is not None:
+            person.on_car_assigned(car_id)
 
     def central_car_arrived(self, person_id, car_id):
-        self._endpoints[(PERSON, person_id)].on_car_arrived(car_id)
+        person = self._endpoints.get((PERSON, person_id))
+        if person is not None:
+            person.on_car_arrived(car_id)
 
     def central_trip_finished(self, person_id, car_id):
-        self._endpoints[(PERSON, person_id)].on_trip_finished(car_id)
+        person = self._endpoints.get((PERSON, person_id))
+        if person is not None:
+            person.on_trip_finished(car_id)

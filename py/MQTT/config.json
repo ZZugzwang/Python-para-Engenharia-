@@ -1,13 +1,14 @@
 {
   "comm": "mqtt",
   "mqtt": {
-    "host": "test.mosquitto.org",
+    "host": "broker.hivemq.com",
     "port": 1883,
     "base_topic": "traffic_seu_nome_unico"
   },
   "dt": 0.1,
-  "report_interval": 1.0,
+  "report_interval": 0.3,
   "max_speed": 15.0,
+  "default_speed": 10.0,
   "lane_width": 3.0,
   "city": {
     "width": 1000.0,
@@ -17,124 +18,264 @@
     {
       "bottom_left": [
         0,
-        200
+        40
       ],
       "bottom_right": [
         1000,
-        200
+        40
       ]
     },
     {
       "bottom_left": [
         0,
-        600
+        270
       ],
       "bottom_right": [
         1000,
-        600
+        270
+      ]
+    },
+    {
+      "bottom_left": [
+        0,
+        500
+      ],
+      "bottom_right": [
+        1000,
+        500
+      ]
+    },
+    {
+      "bottom_left": [
+        0,
+        730
+      ],
+      "bottom_right": [
+        1000,
+        730
+      ]
+    },
+    {
+      "bottom_left": [
+        0,
+        940
+      ],
+      "bottom_right": [
+        1000,
+        940
       ]
     }
   ],
   "vertical_streets": [
     {
       "top_left": [
-        300,
+        40,
         1000
       ],
       "bottom_left": [
-        300,
+        40,
         0
       ]
     },
     {
       "top_left": [
-        700,
+        270,
         1000
       ],
       "bottom_left": [
-        700,
+        270,
+        0
+      ]
+    },
+    {
+      "top_left": [
+        500,
+        1000
+      ],
+      "bottom_left": [
+        500,
+        0
+      ]
+    },
+    {
+      "top_left": [
+        730,
+        1000
+      ],
+      "bottom_left": [
+        730,
+        0
+      ]
+    },
+    {
+      "top_left": [
+        940,
+        1000
+      ],
+      "bottom_left": [
+        940,
         0
       ]
     }
   ],
- "cars": [
-  {
-    "position": [
-      10.0,
-      201.5
-    ],
-    "preferred_speed": 12.0
-  },
-  {
-    "position": [
-      50.0,
-      201.5
-    ],
-    "preferred_speed": 10.0
-  },
-  {
-    "position": [
-      301.5,
-      50.0
-    ],
-    "preferred_speed": 14.0
-  },
-  {
-    "position": [
-      701.5,
-      400.0
-    ],
-    "preferred_speed": 11.0
-  },
-  {
-    "position": [
-      800.0,
-      601.5
-    ],
-    "preferred_speed": 13.0
-  }
-],
-"people": [
-  {
-    "position": [
-      305.0,
-      210.0
-    ],
-    "destination": [
-      705.0,
-      610.0
-    ]
-  },
-  {
-    "position": [
-      150.0,
-      610.0
-    ],
-    "destination": [
-      705.0,
-      210.0
-    ]
-  },
-  {
-    "position": [
-      705.0,
-      750.0
-    ],
-    "destination": [
-      305.0,
-      210.0
-    ]
-  },
-  {
-    "position": [
-      305.0,
-      100.0
-    ],
-    "destination": [
-      800.0,
-      610.0
-    ]
-  }
-],
-  "default_speed": 10.0
+  "cars": [
+    {
+      "position": [
+        80.0,
+        271.5
+      ],
+      "preferred_speed": 14.0
+    },
+    {
+      "position": [
+        140.0,
+        271.5
+      ],
+      "preferred_speed": 10.0
+    },
+    {
+      "position": [
+        44.5,
+        620.0
+      ],
+      "preferred_speed": 13.0
+    },
+    {
+      "position": [
+        274.5,
+        120.0
+      ],
+      "preferred_speed": 15.0
+    },
+    {
+      "position": [
+        501.5,
+        840.0
+      ],
+      "preferred_speed": 12.0
+    },
+    {
+      "position": [
+        731.5,
+        380.0
+      ],
+      "preferred_speed": 11.0
+    },
+    {
+      "position": [
+        944.5,
+        160.0
+      ],
+      "preferred_speed": 14.0
+    },
+    {
+      "position": [
+        840.0,
+        734.5
+      ],
+      "preferred_speed": 13.0
+    }
+  ],
+  "people": [
+    {
+      "position": [
+        180.0,
+        41.5
+      ],
+      "destination": [
+        860.0,
+        944.5
+      ]
+    },
+    {
+      "position": [
+        350.0,
+        271.5
+      ],
+      "destination": [
+        734.5,
+        840.0
+      ]
+    },
+    {
+      "position": [
+        504.5,
+        360.0
+      ],
+      "destination": [
+        160.0,
+        941.5
+      ]
+    },
+    {
+      "position": [
+        620.0,
+        504.5
+      ],
+      "destination": [
+        271.5,
+        160.0
+      ]
+    },
+    {
+      "position": [
+        160.0,
+        731.5
+      ],
+      "destination": [
+        941.5,
+        360.0
+      ]
+    },
+    {
+      "position": [
+        840.0,
+        501.5
+      ],
+      "destination": [
+        41.5,
+        160.0
+      ]
+    },
+    {
+      "position": [
+        380.0,
+        944.5
+      ],
+      "destination": [
+        620.0,
+        41.5
+      ]
+    },
+    {
+      "position": [
+        731.5,
+        160.0
+      ],
+      "destination": [
+        380.0,
+        504.5
+      ]
+    },
+    {
+      "position": [
+        44.5,
+        380.0
+      ],
+      "destination": [
+        620.0,
+        731.5
+      ]
+    },
+    {
+      "position": [
+        941.5,
+        620.0
+      ],
+      "destination": [
+        160.0,
+        274.5
+      ]
+    }
+  ]
 }

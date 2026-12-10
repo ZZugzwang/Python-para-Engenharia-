@@ -1,4 +1,28 @@
-"""Comunicação via MQTT (paho-mqtt) implementando a interface Communication."""
+"""Comunicação via MQTT (paho-mqtt) implementando a interface Communication.
+
+Tópicos MQTT (prefixo configurável, padrão 'traffic'):
+  Carro -> Central:
+    - <base>/central/car/register            {"req_id": str, "preferred_speed": float|null}
+    - <base>/central/car/unregister          {"car_id": int}
+    - <base>/central/car/report              {"car_id": int, "position": [x, y], "speed": float}
+    - <base>/central/car/arrived_pickup      {"car_id": int, "position": [x, y], "speed": float}
+    - <base>/central/car/arrived_destination {"car_id": int, "position": [x, y], "speed": float}
+
+  Pessoa -> Central:
+    - <base>/central/person/ride_request     {"person_id": str, "position": [x, y], "destination": [x, y]}
+    - <base>/central/person/unregister       {"person_id": str}
+
+  Central -> Carro:
+    - <base>/car/register_reply/<req_id>     {"car_id": int}
+    - <base>/car/<car_id>/go_to              {"position": [x, y]}
+    - <base>/car/<car_id>/route              {"waypoints": [[x, y], ...]}
+    - <base>/car/<car_id>/set_speed          {"speed": float}
+
+  Central -> Pessoa:
+    - <base>/person/<person_id>/car_assigned  {"car_id": int}
+    - <base>/person/<person_id>/car_arrived   {"car_id": int}
+    - <base>/person/<person_id>/trip_finished {"car_id": int}
+"""
 import json
 import logging
 import threading
@@ -18,16 +42,17 @@ def _new_mqtt_client(client_id: str) -> mqtt.Client:
 
 
 class MqttCommunication(Communication):
-    def __init__(self, host="localhost", port=1883, base_topic="traffic", timeout=5.0):
+    def __init__(self, host="localhost", port=1883, base_topic="traffic", timeout=10.0):
         self.host = host
         self.port = int(port)
         self.base = base_topic.rstrip("/")
         self.timeout = timeout
 
         self._lock = threading.Lock()
-        self._endpoints = {}          # (kind, ident) -> entity
-        self._pending_reg = {}        # req_id -> (threading.Event, [car_id])
+        self._endpoints = {}
+        self._pending_reg = {}
         self._connected = threading.Event()
+        self._connect_error = None
 
         self._client = _new_mqtt_client(f"traffic-{uuid.uuid4().hex[:8]}")
         self._client.on_connect = self._on_connect
@@ -36,16 +61,20 @@ class MqttCommunication(Communication):
         self._client.connect(self.host, self.port, keepalive=60)
         self._client.loop_start()
         if not self._connected.wait(timeout=self.timeout):
-            raise TimeoutError(f"Não conectou ao broker MQTT em {self.host}:{self.port}")
+            self._client.loop_stop()
+            self._client.disconnect()
+            raise TimeoutError(
+                f"Não conectou ao broker MQTT em {self.host}:{self.port} "
+                f"(motivo: {self._connect_error or 'timeout'})"
+            )
 
     def close(self):
         """Encerra a conexão MQTT de forma limpa."""
         self._client.loop_stop()
         self._client.disconnect()
 
-    
-    # Helpers MQTT
-    
+    # ---- Helpers MQTT ----
+
     def _topic(self, *parts) -> str:
         return "/".join((self.base, *(str(p) for p in parts)))
 
@@ -54,15 +83,16 @@ class MqttCommunication(Communication):
         self._client.publish(topic, data, qos=1)
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
-        if reason_code == 0:
+        failed = getattr(reason_code, "is_failure", reason_code != 0)
+        if not failed:
             self._connected.set()
             log.info("Conectado ao broker MQTT %s:%s", self.host, self.port)
         else:
+            self._connect_error = reason_code
             log.error("Falha ao conectar no MQTT: rc=%s", reason_code)
 
-    
-    # Cadastro / Assinatura de tópicos
-    
+    # ---- Cadastro / Assinatura de tópicos ----
+
     def register(self, kind: str, entity, ident=None):
         with self._lock:
             self._endpoints[(kind, ident)] = entity
@@ -87,9 +117,8 @@ class MqttCommunication(Communication):
         elif kind == PERSON:
             self._client.unsubscribe(self._topic("person", ident, "+"))
 
-    
-    # Carro -> Central
-    
+    # ---- Carro -> Central ----
+
     def car_register(self, car):
         req_id = uuid.uuid4().hex
         evt = threading.Event()
@@ -119,6 +148,10 @@ class MqttCommunication(Communication):
         self.register(CAR, car, car_id)
         return car_id
 
+    def car_unregister(self, car_id):
+        self.unregister(CAR, car_id)
+        self._pub(self._topic("central", "car", "unregister"), {"car_id": car_id})
+
     def car_report(self, car_id, position, speed):
         self._pub(
             self._topic("central", "car", "report"),
@@ -137,9 +170,8 @@ class MqttCommunication(Communication):
             {"car_id": car_id, "position": list(position), "speed": float(speed)},
         )
 
-    
-    # Pessoa -> Central
-    
+    # ---- Pessoa -> Central ----
+
     def person_request_ride(self, person_id, position, destination):
         self._pub(
             self._topic("central", "person", "ride_request"),
@@ -150,9 +182,15 @@ class MqttCommunication(Communication):
             },
         )
 
-    
-    # Central -> Carro
-    
+    def person_unregister(self, person_id):
+        self.unregister(PERSON, person_id)
+        self._pub(
+            self._topic("central", "person", "unregister"),
+            {"person_id": person_id},
+        )
+
+    # ---- Central -> Carro ----
+
     def central_go_to(self, car_id, position):
         self._pub(self._topic("car", car_id, "go_to"), {"position": list(position)})
 
@@ -165,9 +203,8 @@ class MqttCommunication(Communication):
     def central_set_speed(self, car_id, speed):
         self._pub(self._topic("car", car_id, "set_speed"), {"speed": float(speed)})
 
-    
-    # Central -> Pessoa
-    
+    # ---- Central -> Pessoa ----
+
     def central_car_assigned(self, person_id, car_id):
         self._pub(self._topic("person", person_id, "car_assigned"), {"car_id": car_id})
 
@@ -177,9 +214,8 @@ class MqttCommunication(Communication):
     def central_trip_finished(self, person_id, car_id):
         self._pub(self._topic("person", person_id, "trip_finished"), {"car_id": car_id})
 
-    
-    # Roteamento das mensagens recebidas
-    
+    # ---- Roteamento das mensagens recebidas ----
+
     def _on_message(self, client, userdata, msg):
         try:
             payload = json.loads(msg.payload.decode("utf-8"))
@@ -215,7 +251,10 @@ class MqttCommunication(Communication):
 
         # Mensagens para o Carro: car/<car_id>/<action>
         if len(parts) == 3 and parts[0] == "car":
-            car_id = int(parts[1])
+            try:
+                car_id = int(parts[1])
+            except ValueError:
+                return
             action = parts[2]
             with self._lock:
                 car = self._endpoints.get((CAR, car_id))
@@ -255,6 +294,8 @@ class MqttCommunication(Communication):
                         self._topic("car", "register_reply", req_id),
                         {"car_id": car_id},
                     )
+            elif action == "unregister":
+                central.on_car_unregister(payload["car_id"])
             elif action == "report":
                 central.on_car_report(
                     payload["car_id"], tuple(payload["position"]), payload["speed"]
@@ -267,9 +308,12 @@ class MqttCommunication(Communication):
                 central.on_car_arrived_destination(
                     payload["car_id"], tuple(payload["position"]), payload["speed"]
                 )
-        elif source == "person" and action == "ride_request":
-            central.on_ride_request(
-                payload["person_id"],
-                tuple(payload["position"]),
-                tuple(payload["destination"]),
-            )
+        elif source == "person":
+            if action == "ride_request":
+                central.on_ride_request(
+                    payload["person_id"],
+                    tuple(payload["position"]),
+                    tuple(payload["destination"]),
+                )
+            elif action == "unregister":
+                central.on_person_unregister(payload["person_id"])

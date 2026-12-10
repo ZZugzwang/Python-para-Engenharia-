@@ -17,6 +17,7 @@ def build_comm(cfg):
     if cfg["comm"] == "function":
         return FunctionCallCommunication()
     if cfg["comm"] == "mqtt":
+        time.sleep(0.8)
         m = cfg["mqtt"]
         return MqttCommunication(
             host=m["host"],
@@ -49,7 +50,7 @@ def main():
     settings = Settings.from_config(cfg)
     comm = build_comm(cfg)
 
-    central = Central(comm, city, settings)
+    central = Central(comm, city, settings, traffic_penalty=800.0)
     central.register()
 
     cars = []
@@ -80,7 +81,7 @@ def main():
         people,
         duration=600,
         stop_when=all_arrived,
-        steps_per_frame=4,  # aumente para 3 ou 5 se quiser a animação mais rápida
+        steps_per_frame=2 if cfg["comm"] == "mqtt" else 4,  # aumente para 3 ou 5 se quiser a animação mais rápida
     )
     if hasattr(comm, "close"):
         comm.close()
