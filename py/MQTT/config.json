@@ -1,9 +1,9 @@
 {
-  "comm": "function",
+  "comm": "mqtt",
   "mqtt": {
-    "host": "localhost",
+    "host": "test.mosquitto.org",
     "port": 1883,
-    "base_topic": "traffic"
+    "base_topic": "traffic_seu_nome_unico"
   },
   "dt": 0.1,
   "report_interval": 1.0,
@@ -57,32 +57,84 @@
       ]
     }
   ],
-  "cars": [
-    {
-      "position": [
-        10,
-        201.5
-      ]
-    },
-    {
-      "position": [
-        50,
-        201.5
-      ],
-      "speed": 8.0
-    }
-  ],
-  "people": [
-    {
-      "position": [
-        305,
-        210
-      ],
-      "destination": [
-        705,
-        610
-      ]
-    }
-  ],
+ "cars": [
+  {
+    "position": [
+      10.0,
+      201.5
+    ],
+    "preferred_speed": 12.0
+  },
+  {
+    "position": [
+      50.0,
+      201.5
+    ],
+    "preferred_speed": 10.0
+  },
+  {
+    "position": [
+      301.5,
+      50.0
+    ],
+    "preferred_speed": 14.0
+  },
+  {
+    "position": [
+      701.5,
+      400.0
+    ],
+    "preferred_speed": 11.0
+  },
+  {
+    "position": [
+      800.0,
+      601.5
+    ],
+    "preferred_speed": 13.0
+  }
+],
+"people": [
+  {
+    "position": [
+      305.0,
+      210.0
+    ],
+    "destination": [
+      705.0,
+      610.0
+    ]
+  },
+  {
+    "position": [
+      150.0,
+      610.0
+    ],
+    "destination": [
+      705.0,
+      210.0
+    ]
+  },
+  {
+    "position": [
+      705.0,
+      750.0
+    ],
+    "destination": [
+      305.0,
+      210.0
+    ]
+  },
+  {
+    "position": [
+      305.0,
+      100.0
+    ],
+    "destination": [
+      800.0,
+      610.0
+    ]
+  }
+],
   "default_speed": 10.0
 }

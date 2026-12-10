@@ -29,6 +29,8 @@ mensagens só são enviadas (_flush) depois de soltar o lock.
 import logging
 import math
 import threading
+import random
+
 from collections import deque
 from dataclasses import dataclass
 from typing import Optional
@@ -91,12 +93,13 @@ class Central:
     
     # Handlers: mensagens vindo de carros e dos(as) morféticos(as)
     
-    def on_car_register(self, car=None):
+    def on_car_register(self, car=None, preferred_speed=None):
+        if preferred_speed is None and car is not None:
+            preferred_speed = getattr(car, "preferred_speed", None)
         with self._lock:
             car_id = self._next_car_id
             self._next_car_id += 1
-            self._cars[car_id] = CarInfo(
-                preferred_speed=getattr(car, "preferred_speed", None))
+            self._cars[car_id] = CarInfo(preferred_speed=preferred_speed)
         log.info("car %s registered", car_id)
         return car_id
  
@@ -202,6 +205,7 @@ class Central:
                 (self.comm.central_route, cid, route),
                 (self.comm.central_set_speed, cid, self._cruise(info)),
             ]
+    
  
     @staticmethod
     def _flush(msgs):

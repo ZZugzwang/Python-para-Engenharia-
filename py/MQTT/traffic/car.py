@@ -22,7 +22,7 @@ class Car:
         self.preferred_speed = (car_cfg or {}).get("speed")
         
         self.id = None #a central que dcide essa bomba no registro
-        self._lock = threading.lock()
+        self._lock = threading.Lock()
         self._position = (float(position[0]), float(position[1]))
         self._speed = 0.0
         self._state = CarState.PARKED
@@ -56,7 +56,7 @@ class Car:
         with self._lock:
             self._target = (float(position[0]), float(position[1]))
             self._waypoints = []
-            self.state = CarState.TO_PICKUP
+            self._state = CarState.TO_PICKUP
             
     def on_route(self, waypoints): #no caminho do(a) morfético(a)
         with self._lock:
