@@ -3,7 +3,7 @@
   "mqtt": {
     "host": "broker.hivemq.com",
     "port": 1883,
-    "base_topic": "traffic_seu_nome_unico"
+    "base_topic": "traffic_DB"
   },
   "dt": 0.1,
   "report_interval": 0.3,
@@ -11,8 +11,8 @@
   "default_speed": 10.0,
   "lane_width": 3.0,
   "city": {
-    "width": 1000.0,
-    "height": 1000.0
+    "width": 1690.0,
+    "height": 1230.0
   },
   "horizontal_streets": [
     {
@@ -21,7 +21,7 @@
         40
       ],
       "bottom_right": [
-        1000,
+        1690,
         40
       ]
     },
@@ -31,7 +31,7 @@
         270
       ],
       "bottom_right": [
-        1000,
+        1690,
         270
       ]
     },
@@ -41,7 +41,7 @@
         500
       ],
       "bottom_right": [
-        1000,
+        1690,
         500
       ]
     },
@@ -51,7 +51,7 @@
         730
       ],
       "bottom_right": [
-        1000,
+        1690,
         730
       ]
     },
@@ -61,8 +61,18 @@
         940
       ],
       "bottom_right": [
-        1000,
+        1690,
         940
+      ]
+    },
+    {
+      "bottom_left": [
+        0,
+        1170
+      ],
+      "bottom_right": [
+        1690,
+        1170
       ]
     }
   ],
@@ -70,7 +80,7 @@
     {
       "top_left": [
         40,
-        1000
+        1230
       ],
       "bottom_left": [
         40,
@@ -80,7 +90,7 @@
     {
       "top_left": [
         270,
-        1000
+        1230
       ],
       "bottom_left": [
         270,
@@ -90,7 +100,7 @@
     {
       "top_left": [
         500,
-        1000
+        1230
       ],
       "bottom_left": [
         500,
@@ -100,7 +110,7 @@
     {
       "top_left": [
         730,
-        1000
+        1230
       ],
       "bottom_left": [
         730,
@@ -110,10 +120,40 @@
     {
       "top_left": [
         940,
-        1000
+        1230
       ],
       "bottom_left": [
         940,
+        0
+      ]
+    },
+    {
+      "top_left": [
+        1170,
+        1230
+      ],
+      "bottom_left": [
+        1170,
+        0
+      ]
+    },
+    {
+      "top_left": [
+        1400,
+        1230
+      ],
+      "bottom_left": [
+        1400,
+        0
+      ]
+    },
+    {
+      "top_left": [
+        1630,
+        1230
+      ],
+      "bottom_left": [
+        1630,
         0
       ]
     }
@@ -172,6 +212,62 @@
       "position": [
         840.0,
         734.5
+      ],
+      "preferred_speed": 13.0
+    },
+    {
+      "position": [
+        456.7,
+        941.5
+      ],
+      "preferred_speed": 14.0
+    },
+    {
+      "position": [
+        1634.5,
+        301.4
+      ],
+      "preferred_speed": 10.0
+    },
+    {
+      "position": [
+        1171.5,
+        799.7
+      ],
+      "preferred_speed": 12.0
+    },
+    {
+      "position": [
+        1323.5,
+        731.5
+      ],
+      "preferred_speed": 14.0
+    },
+    {
+      "position": [
+        611.2,
+        1174.5
+      ],
+      "preferred_speed": 10.0
+    },
+    {
+      "position": [
+        1451.3,
+        944.5
+      ],
+      "preferred_speed": 14.0
+    },
+    {
+      "position": [
+        1634.5,
+        1016.0
+      ],
+      "preferred_speed": 13.0
+    },
+    {
+      "position": [
+        1309.3,
+        41.5
       ],
       "preferred_speed": 13.0
     }
@@ -275,6 +371,106 @@
       "destination": [
         160.0,
         274.5
+      ]
+    },
+    {
+      "position": [
+        1322.9,
+        271.5
+      ],
+      "destination": [
+        1634.5,
+        792.2
+      ]
+    },
+    {
+      "position": [
+        1634.5,
+        691.3
+      ],
+      "destination": [
+        1104.4,
+        734.5
+      ]
+    },
+    {
+      "position": [
+        1481.5,
+        731.5
+      ],
+      "destination": [
+        944.5,
+        469.3
+      ]
+    },
+    {
+      "position": [
+        1066.1,
+        44.5
+      ],
+      "destination": [
+        944.5,
+        301.9
+      ]
+    },
+    {
+      "position": [
+        941.5,
+        864.0
+      ],
+      "destination": [
+        734.5,
+        237.8
+      ]
+    },
+    {
+      "position": [
+        1491.4,
+        41.5
+      ],
+      "destination": [
+        1634.5,
+        157.6
+      ]
+    },
+    {
+      "position": [
+        41.5,
+        894.7
+      ],
+      "destination": [
+        1631.5,
+        413.3
+      ]
+    },
+    {
+      "position": [
+        1043.1,
+        504.5
+      ],
+      "destination": [
+        561.4,
+        501.5
+      ]
+    },
+    {
+      "position": [
+        788.3,
+        734.5
+      ],
+      "destination": [
+        1631.5,
+        1109.6
+      ]
+    },
+    {
+      "position": [
+        271.5,
+        301.9
+      ],
+      "destination": [
+        501.5,
+        678.3
       ]
     }
   ]
