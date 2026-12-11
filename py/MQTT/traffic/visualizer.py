@@ -148,6 +148,15 @@ class _Axis:
         return v[i] if span <= 1e-9 else v[i] + (v[i + 1] - v[i]) * (t - k[i]) / span
 
 
+class _CenterAxis(_Axis):
+    """Mapa linear entre centros de cruzamentos (velocidade visual uniforme ao longo da rua)."""
+
+    def __init__(self, base, centers, length, size):
+        cs = sorted(centers)
+        self.k = [0.0] + cs + [float(length)]
+        self.v = [0.0] + [base(c) for c in cs] + [float(size)]
+
+
 class ZeldaView:
     def __init__(self, sim, city, people):
         self.sim, self.city, self.people = sim, city, people
@@ -167,6 +176,8 @@ class ZeldaView:
         half = city.lane_width
         self.ax = _Axis([v.centerline for v in city.verticals], half, city.width, self.mw)
         self.ay = _Axis([h.centerline for h in city.horizontals], half, city.height, self.mh)
+        self.axs = _CenterAxis(self.ax, [v.centerline for v in city.verticals], city.width, self.mw)
+        self.ays = _CenterAxis(self.ay, [h.centerline for h in city.horizontals], city.height, self.mh)
 
         self.f_txt, self.f_tiny = _font(11), _font(9)
         self._sprites()
@@ -207,18 +218,18 @@ class ZeldaView:
         d.rect(s, (120, 178, 226), (11, 9, 2, 3))
         return s
 
-    def _cart(self, color, direction):
-        key = (color, direction)
+    def _cart(self, color, angle=0.0):
+        """Carroça rotacionada para `angle` (radianos, 0 = leste, anti-horário). Aceita 'E' p/ a legenda."""
+        if isinstance(angle, str):
+            angle = {"E": 0.0, "N": math.pi / 2, "W": math.pi, "S": -math.pi / 2}[angle]
+        deg = (int(round(math.degrees(angle) / 5.0)) * 5) % 360      # cache em passos de 5 graus
+        key = (color, deg)
         if key not in self.cart_cache:
             pal = {"k": OUTLINE, "C": _shade(color, 0.8), "c": _shade(color, 1.35), "w": (92, 58, 32),
                    "B": (156, 94, 52), "H": (110, 64, 34)}
             s = _sprite(CART, pal)
-            if direction == "W":
-                s = pygame.transform.flip(s, True, False)
-            elif direction == "N":
-                s = pygame.transform.rotate(s, 90)
-            elif direction == "S":
-                s = pygame.transform.rotate(s, -90)
+            if deg:
+                s = pygame.transform.rotate(s, deg)
             self.cart_cache[key] = s
         return self.cart_cache[key]
 
@@ -568,7 +579,7 @@ class ZeldaView:
     def _draw_cars(self, world, snaps, external, dt):
         for gone in [cid for cid in self.views if cid not in snaps]:
             del self.views[gone]
-        k = 1.0 - math.exp(-dt * 18.0)
+        k = 1.0 - math.exp(-dt * 10.0)
         curb = STREET_T * TILE / 2 + 6          # vaga no acostamento
         draw = []
         for cid in sorted(snaps):
@@ -582,7 +593,16 @@ class ZeldaView:
                     v["heading"] = (dx / d, dy / d)
             v["raw"] = (rx, ry)
 
-            X, Y = self._to_px((rx, ry))
+            # Ângulo visual: gira gradualmente (caminho mais curto) em direção ao heading real
+            target = math.atan2(v["heading"][1], v["heading"][0])
+            if "ang" not in v:
+                v["ang"] = target
+            diff = (target - v["ang"] + math.pi) % (2.0 * math.pi) - math.pi
+            v["ang"] += diff * (1.0 - math.exp(-dt * 9.0))
+            hx, hy = math.cos(v["ang"]), math.sin(v["ang"])
+            wx = hx * hx                 # 1 = horizontal, 0 = vertical (transicao gradual na curva)
+            X = wx * self.axs(rx) + (1.0 - wx) * self.ax(rx)
+            Y = self.mh - ((1.0 - wx) * self.ays(ry) + wx * self.ay(ry))
             if snap["state"] == "parked":
                 v["parked"] += 1
                 streets = self.city.street_at((rx, ry))
@@ -604,13 +624,8 @@ class ZeldaView:
                 v["pos"][0] += (X - v["pos"][0]) * a
                 v["pos"][1] += (Y - v["pos"][1]) * a
 
-            hx, hy = v["heading"]
-            if abs(hx) >= abs(hy):
-                direction = "E" if hx >= 0 else "W"
-            else:
-                direction = "N" if hy > 0 else "S"
             color = STATE_COLOR.get(snap["state"], (96, 176, 232))
-            draw.append((v["pos"][1], cid, self._cart(color, direction), v["pos"], color))
+            draw.append((v["pos"][1], cid, self._cart(color, v["ang"]), v["pos"], color))
 
         for _, cid, spr, pos, color in sorted(draw, key=lambda d: d[0]):
             x, y = int(round(pos[0])), int(round(pos[1]))

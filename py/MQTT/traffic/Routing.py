@@ -211,7 +211,38 @@ class Router:
             if math.dist(previous, p) > EPS:
                 cleaned.append(p)
                 previous = p
-        return cleaned
+        return self._round_corners([start] + cleaned)[1:]
+
+    @staticmethod
+    def _round_corners(points, radius=3.0, steps=6):
+        """Troca cada quina (~90 graus) por um arco suave (Bezier quadratico).
+
+        O ponto da quina vira ponto de controle; o raio e limitado a metade dos
+        trechos adjacentes, entao arcos vizinhos (ex.: retorno na extremidade) nao se sobrepoem.
+        """
+        out = [points[0]]
+        for i in range(1, len(points) - 1):
+            p0, p1, p2 = points[i - 1], points[i], points[i + 1]
+            ux, uy = p1[0] - p0[0], p1[1] - p0[1]
+            vx, vy = p2[0] - p1[0], p2[1] - p1[1]
+            lu, lv = math.hypot(ux, uy), math.hypot(vx, vy)
+            if lu < EPS or lv < EPS:
+                out.append(p1)
+                continue
+            ux, uy, vx, vy = ux / lu, uy / lu, vx / lv, vy / lv
+            if abs(ux * vy - uy * vx) < 0.5:        # quase reto: mantem o ponto
+                out.append(p1)
+                continue
+            r = min(radius, lu / 2.0, lv / 2.0)
+            a = (p1[0] - ux * r, p1[1] - uy * r)
+            b = (p1[0] + vx * r, p1[1] + vy * r)
+            for j in range(steps + 1):
+                t = j / steps
+                w0, w1, w2 = (1 - t) ** 2, 2 * t * (1 - t), t * t
+                out.append((w0 * a[0] + w1 * p1[0] + w2 * b[0],
+                            w0 * a[1] + w1 * p1[1] + w2 * b[1]))
+        out.append(points[-1])
+        return out
 
 
 def plan_route(city, start, end, penalties=None):
