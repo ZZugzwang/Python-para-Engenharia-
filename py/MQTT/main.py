@@ -80,7 +80,7 @@ def main():
         cars,
         people,
         duration=600,
-        stop_when=all_arrived,
+        stop_when=None,
         steps_per_frame=2 if cfg["comm"] == "mqtt" else 4,  # aumente para 3 ou 5 se quiser a animação mais rápida
     )
     if hasattr(comm, "close"):
