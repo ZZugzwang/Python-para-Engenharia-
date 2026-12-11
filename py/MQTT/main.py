@@ -13,6 +13,7 @@ from traffic.simulator import Simulator
 from traffic.mqtt_comm import MqttCommunication
 from traffic.visualizer import run_visual
 
+
 def build_comm(cfg):
     if cfg["comm"] == "function":
         return FunctionCallCommunication()
@@ -26,6 +27,7 @@ def build_comm(cfg):
         )
     raise ValueError(f"unknown comm type: {cfg['comm']}")
 
+
 def send_idle_cars_to_random_points(central, city, cars):
     """Envia carros que ficaram parados para cruzamentos aleatórios da cidade."""
     intersections = [
@@ -35,10 +37,10 @@ def send_idle_cars_to_random_points(central, city, cars):
     ]
     for car in cars:
         snap = car.snapshot()
-        if snap["state"] == "parked":
+        if snap["state"] == "parked" and snap["id"] is not None:
             target = random.choice(intersections)
-            route = central.router.plan(snap["position"], target)
-            central.comm.central_route(snap["id"], route)
+            central.dispatch_idle_car(snap["id"], target)
+
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -66,9 +68,10 @@ def main():
         people.append(person)
 
     sim = Simulator(central, cars, settings)
-    time.sleep(0.3)  # aguarda os car_report iniciais chegarem na Central via MQTT
+    time.sleep(0.5)  # aguarda os car_report iniciais chegarem na Central via MQTT
     for person in people:
         person.request_ride()
+    time.sleep(1.0)  # aguarda o despacho das corridas antes de mover carros ociosos
     send_idle_cars_to_random_points(central, city, cars)
 
     def all_arrived():
@@ -79,9 +82,9 @@ def main():
         city,
         cars,
         people,
-        duration=600,
+        duration=cfg.get("duration", 600),
         stop_when=None,
-        steps_per_frame=2 if cfg["comm"] == "mqtt" else 4,  # aumente para 3 ou 5 se quiser a animação mais rápida
+        steps_per_frame=2 if cfg["comm"] == "mqtt" else 4,
     )
     if hasattr(comm, "close"):
         comm.close()

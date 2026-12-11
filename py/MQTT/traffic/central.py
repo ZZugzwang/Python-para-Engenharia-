@@ -25,12 +25,13 @@ class CarInfo:
     speed: float = 0.0
     preferred_speed: Optional[float] = None
     ride: Optional[Ride] = None            # None = estacionado / livre
+    picked_up: bool = False                # True após embarque concluído
     usable: bool = True
     waypoints: list = field(default_factory=list)
     direction: tuple = (0.0, 0.0)          # vetor unitário de deslocamento
     commanded_speed: float = 0.0
-    resync_time: float = 0.0     # tempo parado com velocidade comandada > 0
-    last_report_time: float = 0.0          
+    resync_time: float = 0.0               # tempo parado com velocidade comandada > 0
+    last_report_time: float = 0.0
 
     @property
     def free(self):
@@ -38,8 +39,10 @@ class CarInfo:
 
     @property
     def active(self):
-        """Carros estacionados (sem corrida) não obstruem a faixa."""
-        return self.ride is not None and self.position is not None
+        """Carros com corrida, rota ativa ou em movimento participam do anticolisão."""
+        return self.position is not None and (
+            self.ride is not None or bool(self.waypoints) or self.speed > 1e-3
+        )
 
 
 class Central:
@@ -78,6 +81,29 @@ class Central:
                 for cid, i in self._cars.items()
             }
 
+    def dispatch_idle_car(self, car_id, target):
+        """Envia um carro livre para um ponto da cidade mantendo o controle na Central."""
+        msgs = []
+        with self._lock:
+            info = self._cars.get(car_id)
+            if info is None or not info.free or bool(info.waypoints):
+                return
+            penalties = self._traffic_penalties(exclude_car_id=car_id)
+            try:
+                route = self.router.plan(info.position, target, penalties=penalties)
+            except ValueError:
+                return
+            if not route:
+                return
+            cruise = self._cruise(info)
+            info.waypoints = list(route)
+            info.commanded_speed = cruise
+            info.resync_time = 0.0
+            self._update_direction_from_waypoints(info)
+            msgs.append((self.comm.central_route, car_id, route))
+            msgs.append((self.comm.central_set_speed, car_id, cruise))
+        self._flush(msgs)
+
     # --- Handlers: mensagens vindas de carros e pessoas ---
 
     def on_car_register(self, car=None, preferred_speed=None):
@@ -112,6 +138,7 @@ class Central:
             for cid, info in self._cars.items():
                 if info.ride is not None and info.ride.person_id == person_id:
                     info.ride = None
+                    info.picked_up = False
                     info.waypoints = []
                     info.commanded_speed = 0.0
                     info.resync_time = 0.0
@@ -161,18 +188,31 @@ class Central:
                 return
             self._record(info, car_id, position, speed)
             ride = info.ride
-            penalties = self._traffic_penalties(exclude_car_id=car_id)
-            route = self.router.plan(info.position, ride.destination, penalties=penalties)
             cruise = self._cruise(info)
-            info.waypoints = list(route)
-            info.commanded_speed = cruise
-            info.resync_time = 0.0
-            self._update_direction_from_waypoints(info)
+
+            # Se o embarque já foi registrado mas o carro pediu novamente (perda de pacote MQTT)
+            if info.picked_up and info.waypoints:
+                route = list(info.waypoints)
+            else:
+                penalties = self._traffic_penalties(exclude_car_id=car_id)
+                try:
+                    route = self.router.plan(info.position, ride.destination, penalties=penalties)
+                except ValueError:
+                    try:
+                        route = self.router.plan(info.position, ride.destination)
+                    except ValueError as err:
+                        log.error("falha ao calcular rota de destino para carro %s: %s", car_id, err)
+                        return
+                info.picked_up = True
+                info.waypoints = list(route)
+                info.commanded_speed = cruise
+                info.resync_time = 0.0
+                self._update_direction_from_waypoints(info)
+                log.info("car %s picked up %s", car_id, ride.person_id)
 
             msgs.append((self.comm.central_car_arrived, ride.person_id, car_id))
             msgs.append((self.comm.central_route, car_id, route))
             msgs.append((self.comm.central_set_speed, car_id, cruise))
-        log.info("car %s picked up %s", car_id, ride.person_id)
         self._flush(msgs)
 
     def on_car_arrived_destination(self, car_id, position, speed):
@@ -184,6 +224,7 @@ class Central:
             self._record(info, car_id, position, speed)
             ride = info.ride
             info.ride = None
+            info.picked_up = False
             info.waypoints = []
             info.commanded_speed = 0.0
             info.resync_time = 0.0
@@ -271,9 +312,9 @@ class Central:
     def _avoid_collisions(self, dt, msgs):
         """Mantém distância segura compensando o intervalo de relatório e a latência MQTT."""
         lane_w = float(getattr(self.city, "lane_width", 3.0))
-        safe_dist = max(lane_w * 3.0, 20.0)      # parada total com folga visual e de rede
-        follow_dist = max(lane_w * 12.0, 55.0)   # zona de acompanhamento na mesma faixa
-        cross_dist = max(lane_w * 7.0, 25.0)     # zona de prioridade em cruzamentos
+        safe_dist = max(lane_w * 5.0, 28.0)      # parada total com folga visual e de rede
+        follow_dist = max(lane_w * 15.0, 70.0)   # zona de acompanhamento na mesma faixa
+        cross_dist = max(lane_w * 10.0, 40.0)    # zona de prioridade em cruzamentos
         max_check = max(follow_dist, cross_dist)
 
         active_cars = [(cid, info) for cid, info in self._cars.items() if info.active]
@@ -312,7 +353,7 @@ class Central:
                 bdx, bdy = b.direction
                 dot = adx * bdx + ady * bdy
 
-                if dot > 0.5 and lateral < lane_w * 0.6:
+                if dot > 0.5 and lateral < lane_w * 0.65:
                     # Mesmo sentido e mesma faixa: desacelera proporcionalmente e nunca ultrapassa
                     if dist <= safe_dist:
                         desired = 0.0
@@ -321,11 +362,15 @@ class Central:
                         ratio = (dist - safe_dist) / (follow_dist - safe_dist)
                         desired = min(desired, b_spd * ratio)
                 elif abs(dot) <= 0.5 and dist <= cross_dist:
-                    # Cruzamento perpendicular (ignora faixa contrária: dot < -0.5)
+                    # Cruzamento perpendicular
                     b_forward = (-rx) * bdx + (-ry) * bdy
                     if b_forward > 0 and cid > other_id:
                         desired = 0.0
-                    elif b_forward <= 0 and lateral < lane_w * 1.5 and forward < cross_dist:
+                    elif b_forward <= 0 and lateral < lane_w * 1.8 and forward < cross_dist:
+                        desired = 0.0
+                elif dist <= safe_dist * 0.85 and forward > 0 and lateral < lane_w * 1.8:
+                    # Conversão/manobra dentro do mesmo cruzamento frente a outro veículo
+                    if cid > other_id:
                         desired = 0.0
 
             # Evita flood de MQTT por variações mínimas, mas envia paradas/retomadas imediatamente
@@ -336,19 +381,6 @@ class Central:
             )
 
             if speed_changed:
-                a.commanded_speed = desired
-                a.resync_time = 0.0
-                msgs.append((self.comm.central_set_speed, cid, desired))
-            elif desired > 1e-3 and a.speed <= 1e-3:
-                # Destrava o carro caso um set_speed anterior tenha chegado fora de ordem no MQTT
-                a.resync_time += dt
-                if a.resync_time >= 1.5:
-                    a.resync_time = 0.0
-                    msgs.append((self.comm.central_set_speed, cid, desired))
-            else:
-                a.resync_time = 0.0
-
-            if abs(desired - a.commanded_speed) > 1e-6:
                 a.commanded_speed = desired
                 a.resync_time = 0.0
                 msgs.append((self.comm.central_set_speed, cid, desired))
@@ -393,6 +425,7 @@ class Central:
             cid, info, route = chosen
             cruise = self._cruise(info)
             info.ride = ride
+            info.picked_up = False
             info.waypoints = list(route)
             info.commanded_speed = cruise
             info.resync_time = 0.0

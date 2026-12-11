@@ -6,6 +6,7 @@
     "base_topic": "traffic_DB"
   },
   "dt": 0.1,
+  "duration": 6000,
   "report_interval": 0.3,
   "max_speed": 15.0,
   "default_speed": 10.0,

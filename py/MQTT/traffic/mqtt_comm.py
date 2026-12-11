@@ -1,28 +1,4 @@
-"""Comunicação via MQTT (paho-mqtt) implementando a interface Communication.
-
-Tópicos MQTT (prefixo configurável, padrão 'traffic'):
-  Carro -> Central:
-    - <base>/central/car/register            {"req_id": str, "preferred_speed": float|null}
-    - <base>/central/car/unregister          {"car_id": int}
-    - <base>/central/car/report              {"car_id": int, "position": [x, y], "speed": float}
-    - <base>/central/car/arrived_pickup      {"car_id": int, "position": [x, y], "speed": float}
-    - <base>/central/car/arrived_destination {"car_id": int, "position": [x, y], "speed": float}
-
-  Pessoa -> Central:
-    - <base>/central/person/ride_request     {"person_id": str, "position": [x, y], "destination": [x, y]}
-    - <base>/central/person/unregister       {"person_id": str}
-
-  Central -> Carro:
-    - <base>/car/register_reply/<req_id>     {"car_id": int}
-    - <base>/car/<car_id>/go_to              {"position": [x, y]}
-    - <base>/car/<car_id>/route              {"waypoints": [[x, y], ...]}
-    - <base>/car/<car_id>/set_speed          {"speed": float}
-
-  Central -> Pessoa:
-    - <base>/person/<person_id>/car_assigned  {"car_id": int}
-    - <base>/person/<person_id>/car_arrived   {"car_id": int}
-    - <base>/person/<person_id>/trip_finished {"car_id": int}
-"""
+"""Comunicação via MQTT (paho-mqtt) implementando a interface Communication."""
 import json
 import logging
 import threading
@@ -78,9 +54,9 @@ class MqttCommunication(Communication):
     def _topic(self, *parts) -> str:
         return "/".join((self.base, *(str(p) for p in parts)))
 
-    def _pub(self, topic: str, payload: dict):
+    def _pub(self, topic: str, payload: dict, qos: int = 1):
         data = json.dumps(payload)
-        self._client.publish(topic, data, qos=1)
+        self._client.publish(topic, data, qos=qos)
 
     def _on_connect(self, client, userdata, flags, reason_code, properties=None):
         failed = getattr(reason_code, "is_failure", reason_code != 0)
@@ -156,18 +132,21 @@ class MqttCommunication(Communication):
         self._pub(
             self._topic("central", "car", "report"),
             {"car_id": car_id, "position": list(position), "speed": float(speed)},
+            qos=0,
         )
 
     def car_arrived_pickup(self, car_id, position, speed):
         self._pub(
             self._topic("central", "car", "arrived_pickup"),
             {"car_id": car_id, "position": list(position), "speed": float(speed)},
+            qos=1,
         )
 
     def car_arrived_destination(self, car_id, position, speed):
         self._pub(
             self._topic("central", "car", "arrived_destination"),
             {"car_id": car_id, "position": list(position), "speed": float(speed)},
+            qos=1,
         )
 
     # ---- Pessoa -> Central ----

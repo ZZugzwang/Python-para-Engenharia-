@@ -77,8 +77,12 @@ class Car:
     def on_route(self, waypoints):
         with self._lock:
             self._waypoints = [(float(x), float(y)) for x, y in waypoints]
-            if self._state == CarState.AT_PICKUP:
+            if self._state == CarState.AT_PICKUP and self._waypoints:
                 self._state = CarState.ON_TRIP
+                self._since_report = 0.0
+                if self._speed <= 0.0:
+                    cfg = {"speed": self.preferred_speed} if self.preferred_speed is not None else None
+                    self._speed = self.settings.cruise_speed(cfg)
             elif self._state == CarState.PARKED and self._waypoints:
                 self._state = CarState.TO_PICKUP
 
@@ -104,9 +108,16 @@ class Car:
 
             if arrived is not None:
                 self._since_report = 0.0
-            elif entered_street or self._since_report >= self.settings.report_interval:
-                report = True
-                self._since_report = 0.0
+            elif self._state == CarState.AT_PICKUP:
+                # Reenvia confirmação de chegada caso o pacote MQTT tenha se perdido
+                if self._since_report >= 1.0:
+                    arrived = "pickup"
+                    self._since_report = 0.0
+            else:
+                interval = self.settings.report_interval if self._speed > 0.0 else 2.0
+                if entered_street or self._since_report >= interval:
+                    report = True
+                    self._since_report = 0.0
 
             car_id, pos, speed = self.id, self._position, self._speed
 
